@@ -2,39 +2,9 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod ai;
-mod clip_mask;
-mod clipboard;
-mod comic;
-mod comic_bake;
-mod copy_files;
-mod copy_files_modal;
-mod copy_files_scan;
-mod custom_png;
-mod custom_svg;
-mod editor;
-mod emoji_library;
-mod file_ops;
-mod font_store;
-mod images;
-mod picker;
-mod pip_native;
-mod pip_window;
-mod platform_host;
-mod project;
-mod recent_docs;
-mod recovery;
-mod style_store;
-mod tasks;
-mod text_edit;
-mod theme_host;
-mod toolbar;
-mod tortoise_svn;
-mod updater;
-
 use std::path::PathBuf;
 
-use editor::Editor;
+use duckx_app_desktop::{Editor, bind_editor_keys};
 use gpui::{App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, prelude::*, px, size};
 use gpui_duckx::FilesystemAssets;
 use gpui_platform::application;
@@ -62,7 +32,7 @@ fn main() {
     let initial_path = startup_duckx_path();
     let assets = FilesystemAssets::discover();
     application().with_assets(assets).run(move |cx: &mut App| {
-        text_edit::bind_text_keys(cx);
+        bind_editor_keys(cx);
         // In-app dialogs replace OS message prompts on every platform.
         gpui_duckx::install_dialog_prompts(cx);
         if let Err(err) = gpui_duckx::load_ui_fonts(cx) {

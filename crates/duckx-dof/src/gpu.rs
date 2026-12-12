@@ -415,7 +415,6 @@ fn open_device(adapter: &wgpu::Adapter) -> Result<GpuContext, String> {
         label: Some("duckx-dof"),
         required_features: wgpu::Features::empty(),
         required_limits: limits.clone(),
-        default_queue: wgpu::QueueDescriptor { label: None },
         experimental_features: wgpu::ExperimentalFeatures::disabled(),
         memory_hints: wgpu::MemoryHints::Performance,
         trace: wgpu::Trace::Off,

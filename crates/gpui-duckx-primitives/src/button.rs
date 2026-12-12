@@ -10,6 +10,7 @@ use gpui::{
     App, BoxShadow, ElementId, IntoElement, MouseButton, ParentElement, Pixels, RenderOnce,
     SharedString, Styled, Window, canvas, div, point, px,
 };
+use gpui_base::TestSupportExt;
 use gpui_duckx_theme::{Color, ControlSizes, Density, FrameTier, TextSize, Theme};
 
 use crate::activatable_press::remember_activatable_hitbox;
@@ -690,9 +691,16 @@ impl RenderOnce for Button {
         let icon_sizing = self.resolved_icon_sizing(&sizes);
         let icon_pad = self.resolved_icon_padding(height, &sizes);
         let inset_x = self.resolved_inset_x(&sizes);
+        let accessible_label = self
+            .label
+            .clone()
+            .filter(|text| !text.is_empty())
+            .or_else(|| self.tooltip_title.clone());
 
         let mut base = div()
             .id(self.id)
+            .role(gpui::accesskit::Role::Button)
+            .aria_selected(is_active)
             .h(height)
             .flex()
             .flex_row()
@@ -1006,7 +1014,8 @@ impl RenderOnce for Button {
             });
         }
 
-        base
+        base.when_some(accessible_label, |button, label| button.aria_label(label))
+            .test_support()
     }
 }
 

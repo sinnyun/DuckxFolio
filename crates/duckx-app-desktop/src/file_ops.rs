@@ -129,6 +129,9 @@ impl Editor {
     }
 
     pub(crate) fn sync_window_title(&mut self, window: &mut Window) {
+        if self.embedded {
+            return;
+        }
         let base = self.document_title();
         let prefix = if self.session.is_dirty() { "*" } else { "" };
         let full = format!("{prefix}{base} — Duckx Canvas");
@@ -139,7 +142,7 @@ impl Editor {
     }
 
     pub(crate) fn register_close_handler(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.doc_io.close_handler_registered {
+        if self.embedded || self.doc_io.close_handler_registered {
             return;
         }
         self.doc_io.close_handler_registered = true;

@@ -200,7 +200,8 @@ impl RenderOnce for Text {
         } else {
             UI_FONT_FAMILY.into()
         };
-        let mut d = div().font_family(family)
+        let mut d = div()
+            .font_family(family)
             .text_size(font_size)
             .font_weight(self.weight)
             .text_color(to_hsla(color));

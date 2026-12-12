@@ -41,9 +41,11 @@ pub struct ThemeHost {
 }
 
 impl ThemeHost {
-    pub fn load() -> Self {
+    pub fn load(embedded: bool) -> Self {
         let dir = ThemeCatalog::default_user_themes_dir();
-        let _ = std::fs::create_dir_all(&dir);
+        if !embedded {
+            let _ = std::fs::create_dir_all(&dir);
+        }
         let catalog = ThemeCatalog::discover(&dir);
         let config = AppConfig::load(AppConfig::default_path());
         let color_palette = UserColorPalette::load(UserColorPalette::default_path());

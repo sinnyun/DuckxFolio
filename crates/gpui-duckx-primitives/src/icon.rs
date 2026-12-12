@@ -1,7 +1,10 @@
 //! Tabler-only Icon primitive (DESIGN.md §9.4, AGENTS.md rule 3).
 //!
-//! Icons are fetched into `assets/icons/tabler/` by `scripts/fetch-icons.ps1` and
-//! never committed to the repository.
+//! 内嵌宿主和独立版共用同一版本的 Tabler 图标。
+
+use std::collections::HashMap;
+use std::io::{Cursor, Read};
+use std::sync::Arc;
 
 use gpui::prelude::*;
 use gpui::{
@@ -12,6 +15,42 @@ use gpui_duckx_theme::{Color, Density, Theme};
 use crate::theme_ext::{resolve_theme, to_hsla};
 
 const TABLER_BASE: &str = "assets/icons/tabler";
+
+struct IconPack {
+    archive: zip::ZipArchive<Cursor<&'static [u8]>>,
+    decoded: HashMap<String, Arc<[u8]>>,
+}
+
+impl gpui::Global for IconPack {}
+
+/// 宿主可提供 Tabler 压缩包，独立运行时仍使用原来的资源路径。
+pub fn install_tabler_icons(cx: &mut App, bytes: &'static [u8]) -> zip::result::ZipResult<()> {
+    if cx.try_global::<IconPack>().is_none() {
+        cx.set_global(IconPack {
+            archive: zip::ZipArchive::new(Cursor::new(bytes))?,
+            decoded: HashMap::new(),
+        });
+    }
+    Ok(())
+}
+
+fn bundled_icon(cx: &mut App, path: &str) -> Option<Arc<[u8]>> {
+    cx.try_global::<IconPack>()?;
+    let pack = cx.global_mut::<IconPack>();
+    let name = path.strip_prefix("assets/icons/tabler/")?;
+    if let Some(bytes) = pack.decoded.get(name) {
+        return Some(Arc::clone(bytes));
+    }
+    let mut bytes = Vec::new();
+    pack.archive
+        .by_name(name)
+        .ok()?
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let bytes = Arc::<[u8]>::from(bytes);
+    pack.decoded.insert(name.to_owned(), Arc::clone(&bytes));
+    Some(bytes)
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum IconVariant {
@@ -172,7 +211,12 @@ impl RenderOnce for Icon {
             return div().into_any_element();
         }
 
-        let base = svg().path(path).flex_shrink_0().text_color(to_hsla(color));
+        let base = if let Some(bytes) = bundled_icon(cx, &path) {
+            svg().data(&bytes)
+        } else {
+            svg().path(path)
+        };
+        let base = base.flex_shrink_0().text_color(to_hsla(color));
         let mut base = match self.sizing {
             IconSize::Auto => base.size(fixed_size.unwrap_or(px(0.0))),
             IconSize::Fixed(size) => base.size(size),

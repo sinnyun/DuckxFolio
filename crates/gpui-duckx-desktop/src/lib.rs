@@ -4,6 +4,7 @@
 //! Depends only on `gpui-duckx-theme` and `gpui-duckx-primitives` (zero application-core coupling).
 
 pub mod ai_providers;
+mod brand;
 pub mod canvas;
 pub mod canvas_ascii;
 mod canvas_clip_mask;

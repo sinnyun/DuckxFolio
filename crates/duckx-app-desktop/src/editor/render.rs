@@ -4,11 +4,14 @@ use super::*;
 
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.publish_document();
         gpui_duckx::begin_activatable_frame(window, cx);
         self.register_close_handler(window, cx);
         self.sync_window_title(window);
-        self.ensure_autosave_timer(window, cx);
-        self.run_startup_file_check(window, cx);
+        if !self.embedded {
+            self.ensure_autosave_timer(window, cx);
+            self.run_startup_file_check(window, cx);
+        }
         if window.focused(cx).is_none() {
             if let Some(session) = &self.inline_edit.session {
                 let handle = session.read(cx).focus_handle.clone();
@@ -289,6 +292,7 @@ impl Render for Editor {
         let focus = self.focus.clone();
 
         let mut workspace = CanvasWorkspace::new(self.document_title())
+            .interactive_window_controls(!self.embedded)
             .subtitle(subtitle)
             .dirty(dirty)
             .settings_open(self.chrome.settings_open)
@@ -1139,109 +1143,110 @@ impl Render for Editor {
             let mut settings_props = self.themes.settings_props();
             settings_props.ai_providers = self.ai.props();
             settings_props.about = self.update.about_props();
-            workspace = workspace.overlay(
-                SettingsModal::new(settings_props)
-                    .floating(geometry)
-                    .on_close({
-                        let view = cx.entity();
-                        move |_, cx| {
-                            view.update(cx, |this, cx| {
-                                this.chrome.settings_open = false;
-                                cx.notify();
-                            });
-                        }
-                    })
-                    .on_geometry_change({
-                        let view = cx.entity();
-                        move |geometry, _, cx| {
-                            view.update(cx, |this, cx| {
-                                this.chrome.settings_geometry = Some(geometry);
-                                cx.notify();
-                            });
-                        }
-                    })
-                    .on_tab({
-                        let view = cx.entity();
-                        move |tab, _, cx| {
-                            view.update(cx, |this, cx| {
-                                this.themes.settings_tab = tab;
-                                if tab == gpui_duckx::SettingsTab::AiProviders {
-                                    this.maybe_auto_probe_ai_provider(cx);
-                                }
-                                cx.notify();
-                            });
-                        }
-                    })
-                    .on_toggle_grid({
-                        let view = cx.entity();
-                        move |on, _, cx| {
-                            view.update(cx, |this, cx| {
-                                this.themes.show_grid = on;
-                                cx.notify();
-                            });
-                        }
-                    })
-                    .on_toggle_snap({
-                        let view = cx.entity();
-                        move |on, _, cx| {
-                            view.update(cx, |this, cx| {
-                                this.themes.snap_to_grid = on;
-                                cx.notify();
-                            });
-                        }
-                    })
-                    .on_toggle_topbar_recent({
-                        let view = cx.entity();
-                        move |on, _, cx| {
-                            view.update(cx, |this, cx| {
-                                this.themes.set_topbar_recent_enabled(on);
-                                if on {
-                                    this.chrome.refresh_recent_existence();
-                                }
-                                cx.notify();
-                            });
-                        }
-                    })
-                    .on_panel_opacity({
-                        let view = cx.entity();
-                        move |value, _, cx| {
-                            view.update(cx, |this, cx| {
-                                this.themes.panel_opacity = value;
-                                cx.notify();
-                            });
-                        }
-                    })
-                    .on_bento_gap({
-                        let view = cx.entity();
-                        move |value, _, cx| {
-                            view.update(cx, |this, cx| {
-                                this.themes.bento_gap = value.clamp(0.0, 512.0);
-                                cx.notify();
-                            });
-                        }
-                    })
-                    .on_theme_event({
-                        let view = cx.entity();
-                        move |event, _, cx| {
-                            view.update(cx, |this, cx| this.on_theme_event(event, cx));
-                        }
-                    })
-                    .on_ai_provider_event({
-                        let view = cx.entity();
-                        move |event, _, cx| {
-                            view.update(cx, |this, cx| this.on_ai_provider_event(event, cx));
-                        }
-                    })
-                    .on_check_update({
-                        let view = cx.entity();
-                        move |_, cx| {
-                            view.update(cx, |this, cx| this.about_update_clicked(cx));
-                        }
-                    })
-                    .on_open_url(|url, _, cx| cx.open_url(url.as_ref()))
-                    .theme(theme)
-                    .density(density),
-            );
+            let mut settings = SettingsModal::new(settings_props)
+                .floating(geometry)
+                .on_close({
+                    let view = cx.entity();
+                    move |_, cx| {
+                        view.update(cx, |this, cx| {
+                            this.chrome.settings_open = false;
+                            cx.notify();
+                        });
+                    }
+                })
+                .on_geometry_change({
+                    let view = cx.entity();
+                    move |geometry, _, cx| {
+                        view.update(cx, |this, cx| {
+                            this.chrome.settings_geometry = Some(geometry);
+                            cx.notify();
+                        });
+                    }
+                })
+                .on_tab({
+                    let view = cx.entity();
+                    move |tab, _, cx| {
+                        view.update(cx, |this, cx| {
+                            this.themes.settings_tab = tab;
+                            if tab == gpui_duckx::SettingsTab::AiProviders {
+                                this.maybe_auto_probe_ai_provider(cx);
+                            }
+                            cx.notify();
+                        });
+                    }
+                })
+                .on_toggle_grid({
+                    let view = cx.entity();
+                    move |on, _, cx| {
+                        view.update(cx, |this, cx| {
+                            this.themes.show_grid = on;
+                            cx.notify();
+                        });
+                    }
+                })
+                .on_toggle_snap({
+                    let view = cx.entity();
+                    move |on, _, cx| {
+                        view.update(cx, |this, cx| {
+                            this.themes.snap_to_grid = on;
+                            cx.notify();
+                        });
+                    }
+                })
+                .on_toggle_topbar_recent({
+                    let view = cx.entity();
+                    move |on, _, cx| {
+                        view.update(cx, |this, cx| {
+                            this.themes.set_topbar_recent_enabled(on);
+                            if on {
+                                this.chrome.refresh_recent_existence();
+                            }
+                            cx.notify();
+                        });
+                    }
+                })
+                .on_panel_opacity({
+                    let view = cx.entity();
+                    move |value, _, cx| {
+                        view.update(cx, |this, cx| {
+                            this.themes.panel_opacity = value;
+                            cx.notify();
+                        });
+                    }
+                })
+                .on_bento_gap({
+                    let view = cx.entity();
+                    move |value, _, cx| {
+                        view.update(cx, |this, cx| {
+                            this.themes.bento_gap = value.clamp(0.0, 512.0);
+                            cx.notify();
+                        });
+                    }
+                })
+                .on_theme_event({
+                    let view = cx.entity();
+                    move |event, _, cx| {
+                        view.update(cx, |this, cx| this.on_theme_event(event, cx));
+                    }
+                })
+                .on_ai_provider_event({
+                    let view = cx.entity();
+                    move |event, _, cx| {
+                        view.update(cx, |this, cx| this.on_ai_provider_event(event, cx));
+                    }
+                })
+                .on_open_url(|url, _, cx| cx.open_url(url.as_ref()))
+                .theme(theme)
+                .density(density);
+            if !self.embedded {
+                settings = settings.on_check_update({
+                    let view = cx.entity();
+                    move |_, cx| {
+                        view.update(cx, |this, cx| this.about_update_clicked(cx));
+                    }
+                });
+            }
+            workspace = workspace.overlay(settings);
         } else if let Some(translate_modal) = self.text_translate_modal_overlay(&theme, density, cx)
         {
             workspace = workspace.overlay(translate_modal);

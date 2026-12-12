@@ -9,6 +9,13 @@ use gpui::{
     App, AssetSource, BoxShadow, Global, Hsla, Result, Rgba, SharedString, hsla, point, px,
 };
 use gpui_duckx_theme::{Color, Density, Elevation, ShadowSpec, Theme};
+use rust_embed::RustEmbed;
+
+#[derive(RustEmbed)]
+#[folder = "../../assets/fonts/"]
+struct BundledFonts;
+
+const BUNDLED_FONTS: &str = "assets/fonts/";
 
 /// Converts a framework-agnostic [`Color`] into GPUI [`Rgba`].
 pub fn to_rgba(c: Color) -> Rgba {
@@ -201,7 +208,9 @@ impl AssetSource for FilesystemAssets {
         let loaded = if let Some(full) = self.resolve(path) {
             Some(Arc::<[u8]>::from(std::fs::read(full)?))
         } else {
-            None
+            path.strip_prefix(BUNDLED_FONTS)
+                .and_then(BundledFonts::get)
+                .map(|file| Arc::from(file.data))
         };
         if let Ok(mut guard) = self.cache.write() {
             guard.insert(path.to_owned(), loaded.clone());
@@ -226,6 +235,19 @@ impl AssetSource for FilesystemAssets {
                         if !items.contains(&shared) {
                             items.push(shared);
                         }
+                    }
+                }
+            }
+        }
+        if let Some(dir) = prefix.strip_prefix(BUNDLED_FONTS) {
+            for font in BundledFonts::iter() {
+                if font
+                    .rsplit_once('/')
+                    .is_some_and(|(parent, _)| parent == dir)
+                {
+                    let path = SharedString::from(format!("{BUNDLED_FONTS}{font}"));
+                    if !items.contains(&path) {
+                        items.push(path);
                     }
                 }
             }

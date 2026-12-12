@@ -979,6 +979,8 @@ impl RenderSyncCache {
 }
 
 pub struct Editor {
+    pub(crate) embedded: bool,
+    observer: Option<Box<dyn FnMut(&mut Session) -> bool>>,
     pub(crate) session: Session,
     pub(crate) drag: Option<Drag>,
     snap: snap::SnapState,
@@ -1054,9 +1056,81 @@ pub struct Editor {
 
 impl Editor {
     pub fn new(initial_path: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let themes = ThemeHost::load();
+        Self::with_host(initial_path, false, window, cx)
+    }
+
+    /// Construct the original editor without taking ownership of the host window.
+    pub fn embedded(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        crate::bind_editor_keys(cx);
+        if let Err(error) = gpui_duckx::load_ui_fonts(cx) {
+            log::warn!("Failed to load Duckx UI fonts: {error:#}");
+        }
+        Self::with_host(None, true, window, cx)
+    }
+
+    /// 只在编辑会话处于稳定状态时对外发布文档。
+    pub fn observe_document(&mut self, observer: impl FnMut(&mut Session) -> bool + 'static) {
+        self.session.set_event_recording(true);
+        self.observer = Some(Box::new(observer));
+        self.publish_document();
+    }
+
+    pub fn publish_document(&mut self) {
+        if let Some(observer) = &mut self.observer {
+            if !observer(&mut self.session) {
+                self.session.set_event_recording(false);
+                self.observer = None;
+            }
+        }
+    }
+
+    pub fn ensure_idle(&self) -> Result<(), String> {
+        if self.drag.is_some()
+            || self.inline_edit.session.is_some()
+            || self.session.active_modal().is_some()
+            || self.session.in_transaction()
+        {
+            return Err("画布正在编辑".into());
+        }
+        Ok(())
+    }
+
+    pub fn load_projection(&mut self, document: duckx_core::Document, cx: &mut Context<Self>) {
+        self.close_all_pip_overlays(cx);
+        self.clear_document_transient_state();
+        self.doc_io.reset_for_new_document();
+        self.session.replace_document(document);
+        self.session.drain_events();
+        self.images.invalidate_sync_cache();
+        self.sync_copy_files_after_document_mutation();
+        cx.notify();
+    }
+
+    pub fn apply_external(
+        &mut self,
+        edit: impl FnOnce(&mut Session) -> Result<(), String>,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        self.ensure_idle()?;
+        edit(&mut self.session)?;
+        self.sync_copy_files_after_document_mutation();
+        self.reconcile_pip_windows(cx);
+        self.publish_document();
+        cx.notify();
+        Ok(())
+    }
+
+    fn with_host(
+        initial_path: Option<PathBuf>,
+        embedded: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let themes = ThemeHost::load(embedded);
         gpui_duckx::init_with(cx, themes.theme.clone(), Density::Desktop);
         let mut editor = Self {
+            embedded,
+            observer: None,
             session: Session::new(Vec2::new(1.0, 1.0)),
             drag: None,
             snap: snap::SnapState::default(),
@@ -1117,13 +1191,15 @@ impl Editor {
             group_layers: group_layers::GroupLayersState::default(),
             render_sync: RenderSyncCache::default(),
         };
-        editor.register_close_handler(window, cx);
-        editor.start_startup_update_check(cx);
-        editor.sync_window_title(window);
-        let bundled_fonts = rasterize::collect_bundled_fonts(cx);
-        std::thread::spawn(move || {
-            duckx_render::warm_up_text_engine(bundled_fonts);
-        });
+        if !embedded {
+            editor.register_close_handler(window, cx);
+            editor.start_startup_update_check(cx);
+            editor.sync_window_title(window);
+            let bundled_fonts = rasterize::collect_bundled_fonts(cx);
+            std::thread::spawn(move || {
+                duckx_render::warm_up_text_engine(bundled_fonts);
+            });
+        }
         editor
     }
 

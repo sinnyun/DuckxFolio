@@ -581,11 +581,7 @@ impl RenderOnce for ToolDock {
 
         if self.brand_mark {
             let mark = px(sizes.icon_button);
-            let logo = if theme.appearance.is_dark() {
-                "assets/icons/duckx/duckx_icon_64_w.png"
-            } else {
-                "assets/icons/duckx/duckx_icon_64_b.png"
-            };
+            let logo = crate::brand::logo(theme.appearance.is_dark(), false);
             dock = dock.child(
                 img(logo)
                     .w(mark)

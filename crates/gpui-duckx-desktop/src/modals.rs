@@ -326,11 +326,7 @@ fn render_about_tab(
 ) -> AnyElement {
     let small_r = px(theme.frame.radius(FrameTier::Small));
 
-    let hero_logo = if theme.appearance.is_dark() {
-        "assets/icons/duckx/duckx_icon_128_w.png"
-    } else {
-        "assets/icons/duckx/duckx_icon_128_b.png"
-    };
+    let hero_logo = crate::brand::logo(theme.appearance.is_dark(), true);
     let hero_mark = px(128.0);
     let hero_gap = px(theme.frame.gap(FrameTier::Medium) * 2.0);
     let hero = div()

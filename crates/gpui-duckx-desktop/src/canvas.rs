@@ -17,6 +17,7 @@ use gpui::{
     StrikethroughStyle, StrokeOptions, Styled, TextAlign, TextRun, Window, canvas, div, fill,
     point, px, quad, size, transparent_black,
 };
+use gpui_base::TestSupportExt;
 use gpui_duckx_primitives::{resolve_theme, shadow_from_spec, to_hsla};
 use gpui_duckx_theme::{Color, Density, Elevation, ShadowSpec, Theme};
 use lyon_tessellation::{LineCap, LineJoin};
@@ -1276,6 +1277,8 @@ impl RenderOnce for CanvasStage {
 
         let mut stage = div()
             .id("canvas-stage")
+            .role(gpui::accesskit::Role::Pane)
+            .aria_label("Canvas")
             .size_full()
             .overflow_hidden()
             .when(panning, |d| d.cursor(CursorStyle::ClosedHand))
@@ -1657,7 +1660,7 @@ impl RenderOnce for CanvasStage {
             });
         }
 
-        stage
+        stage.test_support()
     }
 }
 

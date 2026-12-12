@@ -372,6 +372,72 @@ pub(crate) struct FileTransform {
     pub(crate) scale: [f32; 2],
 }
 
+/// 嵌入端的对象记录。稳定键在装载时映射到本次会话的紧凑索引。
+pub struct ProjectedObject {
+    pub key: String,
+    pub name: String,
+    pub parent: Option<String>,
+    pub transform: Transform2D,
+    pub z_index: i32,
+    pub meta: std::collections::BTreeMap<String, serde_json::Value>,
+    pub data: serde_json::Value,
+}
+
+pub fn project_objects(
+    document: &mut Document,
+    objects: Vec<ProjectedObject>,
+    assets: &std::collections::BTreeMap<String, std::sync::Arc<[u8]>>,
+) -> Result<(), String> {
+    let mut blobs = HashMap::new();
+    for (key, bytes) in assets {
+        let id = document.stage_asset(bytes);
+        if id.to_string() != *key {
+            return Err("资源摘要不匹配".into());
+        }
+        // 原生解码器仅查询资源是否存在，原始字节已由文档持有。
+        blobs.insert(id, Vec::new());
+    }
+    let mut ids = HashMap::new();
+    for (index, object) in objects.iter().enumerate() {
+        let index = u32::try_from(index).map_err(|_| "对象数量超限")?;
+        let id = ObjectId::from_parts(index, 1).ok_or("对象索引无效")?;
+        if ids.insert(object.key.clone(), id).is_some() {
+            return Err("对象键重复".into());
+        }
+    }
+    let mut used = HashSet::new();
+    for object in objects {
+        let id = ids[&object.key];
+        let parent = object
+            .parent
+            .map(|key| ids.get(&key).copied().ok_or("父对象不存在"))
+            .transpose()?;
+        let file = serde_json::from_value(object.data).map_err(|e| e.to_string())?;
+        let payload =
+            file_payload_into_payload(file, &blobs, &mut used).map_err(|e| e.to_string())?;
+        let state = crate::data::ObjectState {
+            key: object.key,
+            name: object.name,
+            parent,
+            transform: object.transform,
+            z_index: object.z_index,
+            generation: 1,
+            payload_id: crate::PayloadId::from_parts(id.index(), 1).ok_or("内容索引无效")?,
+            payload,
+            meta: object.meta,
+        };
+        if !document.insert_loaded(id, state) {
+            return Err("无法装载对象".into());
+        }
+    }
+    Ok(())
+}
+
+/// 导出对象的类型数据，图片仅带资源引用。
+pub fn object_data(payload: &crate::Payload) -> serde_json::Result<serde_json::Value> {
+    serde_json::to_value(FilePayload::from(payload.clone()))
+}
+
 /// Serialized form of [`crate::data::FrameSource`].
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]

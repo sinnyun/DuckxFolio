@@ -14,6 +14,7 @@ use gpui::{
     ParentElement, Pixels, Point, RenderOnce, SharedString, Size, StatefulInteractiveElement,
     Styled, TextRun, Window, canvas, div, point, px, relative, size,
 };
+use gpui_base::TestSupportExt;
 use gpui_duckx_primitives::{
     Button, Frame, IconVariant, PopoverPlacement, Submenu, SubmenuAction, SubmenuItem, Text,
     Tooltip, resolve_theme, to_hsla,
@@ -2172,9 +2173,12 @@ fn selection_layer(
         // straight through to CanvasStage hit-testing so diagonal AABBs do not block clicks.
         return div()
             .id(SharedString::from(format!("selection-{}", selection.id)))
+            .role(gpui::accesskit::Role::Group)
+            .aria_label("Selected object")
             .absolute()
             .inset_0()
-            .child(overlay);
+            .child(overlay)
+            .test_support();
     }
     let mut overlay = SelectionOverlay::new(selection.size.width, selection.size.height)
         .rotation_degrees(selection.rotation_degrees)
@@ -2227,12 +2231,15 @@ fn selection_layer(
     // do not block clicks on objects underneath.
     div()
         .id(SharedString::from(format!("selection-{}", selection.id)))
+        .role(gpui::accesskit::Role::Group)
+        .aria_label("Selected object")
         .absolute()
         .left(selection.origin.x)
         .top(selection.origin.y)
         .w(selection.size.width)
         .h(selection.size.height)
         .child(overlay)
+        .test_support()
 }
 
 /// Computes the oriented `[TL, TR, BR, BL]` group frame corners in stage pixels and whether any

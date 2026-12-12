@@ -9,10 +9,13 @@ description = "Core GPUI widgets built on gpui-duckx-theme tokens and the Floati
 
 [dependencies]
 gpui.workspace = true
+gpui-base = "=0.13.0"
 gpui-duckx-theme.workspace = true
 image.workspace = true
 raw-window-handle = "0.6"
 smallvec.workspace = true
+rust-embed = { version = "8", features = ["debug-embed"] }
+zip.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = [
